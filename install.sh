@@ -26,31 +26,16 @@ run_stage() {
  "$@"
  report "PASS: $CURRENT_STAGE"
 }
-echo 'CatSchool Linux v0.2-beta | PILOT ONLY (official Pascal download)'
+echo 'CatSchool Linux v0.3-beta-test | PILOT ONLY'
 read -r -p 'Proceed on a TEST computer? [y/N] ' consent
 [[ $consent == y || $consent == Y ]] || exit 0
 
-# Download and verify Pascal BEFORE altering any APT sources or packages.
+# Verify Pascal before any APT changes: cache, local ZIP, then official sites.
 if [[ ! -f /opt/pascalabcnet/PascalABCNETLinux/PascalABCNETLinux.exe ]]; then
  CURRENT_STAGE=pascal-preflight
- expected='d91c31a6d3c8777218528886b810d2a316372a2d41238c38c7918cc0c5187e72'
- if [[ -z ${PASCAL_ARCHIVE:-} ]]; then
-  command -v curl >/dev/null || { echo 'curl is required for the initial download'; exit 1; }
-  STAGING=$(mktemp -d)
-  trap 'rm -rf "$STAGING"' EXIT
-  PASCAL_ARCHIVE="$STAGING/PascalABCNETLinux.zip"
-  echo 'Downloading PascalABC.NET from the official developer website...'
-  curl --fail --location --retry 4 --retry-delay 3 --connect-timeout 20 --max-time 300 --proto '=https' --tlsv1.2 'https://www.pascalabc.net/downloads/PascalABCNETLinux.zip' -o "$PASCAL_ARCHIVE"
- else
-  [[ -f "$PASCAL_ARCHIVE" ]] || { echo "Archive not found: $PASCAL_ARCHIVE"; exit 1; }
- fi
- echo "$expected  $PASCAL_ARCHIVE" | sha256sum -c - || {
-  echo 'PascalABC.NET checksum changed. Installation stopped before OS modifications.'
-  echo 'Use a known verified archive with PASCAL_ARCHIVE=/absolute/path.'
-  exit 1
- }
+ PASCAL_ARCHIVE=$(bash scripts/pascal-fetch.sh)
  export PASCAL_ARCHIVE
- report 'PASS: Pascal archive integrity'
+ report 'PASS: Pascal archive integrity (cache, local ZIP, or official download)'
 fi
 report "SESSION: $(hostname); Astra $(cat /etc/astra_version)"
 run_stage repositories bash scripts/repositories.sh
