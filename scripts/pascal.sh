@@ -2,35 +2,46 @@
 set -Eeuo pipefail
 
 expected='d91c31a6d3c8777218528886b810d2a316372a2d41238c38c7918cc0c5187e72'
-url='' # No anonymous download until a licensed public source is approved
+url='https://www.pascalabc.net/downloads/PascalABCNETLinux.zip'
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 if [[ -f /opt/pascalabcnet/PascalABCNETLinux/PascalABCNETLinux.exe && -f /usr/share/applications/pascalabcnet.desktop ]]; then
- echo 'PascalABC.NET already installed; skipping.'; exit 0
+ echo 'PascalABC.NET is already installed; skipping.'
+ exit 0
 fi
-if [[ -n ${PASCAL_ARCHIVE:-} && -f $PASCAL_ARCHIVE ]]; then
+
+if [[ -n ${PASCAL_ARCHIVE:-} ]]; then
+ [[ -f "$PASCAL_ARCHIVE" ]] || { echo "Local archive not found: $PASCAL_ARCHIVE"; exit 1; }
+ echo 'Using supplied local PascalABC.NET archive.'
  cp -- "$PASCAL_ARCHIVE" "$work/PascalABCNETLinux.zip"
 else
- echo 'Public download is not configured; please supply PASCAL_ARCHIVE.'
- if [[ -z "$url" ]] || ! curl -fL --retry 4 --connect-timeout 20 --max-time 300 "$url" -o "$work/PascalABCNETLinux.zip"; then
-   echo 'PascalABC.NET ZIP is not publicly redistributed by CatSchool.'
-   echo 'For private repository, download archive via browser and rerun with PASCAL_ARCHIVE=/path/to/PascalABCNETLinux.zip.'
-   exit 1
- fi
+ echo "Downloading PascalABC.NET directly from developer: $url"
+ curl --fail --location --retry 4 --retry-delay 3 --connect-timeout 20 --max-time 300 --proto '=https' --tlsv1.2 "$url" -o "$work/PascalABCNETLinux.zip"
 fi
-echo "$expected  $work/PascalABCNETLinux.zip" | sha256sum -c -
+
+actual=$(sha256sum "$work/PascalABCNETLinux.zip" | cut -d' ' -f1)
+if [[ "$actual" != "$expected" ]]; then
+ echo 'ERROR: PascalABC.NET SHA256 does not match the previously tested version.'
+ echo "Expected: $expected"
+ echo "Received: $actual"
+ echo 'The developer may have released a different archive. Installation stopped.'
+ echo 'Use a locally verified archive with PASCAL_ARCHIVE=... or review the updated distribution before changing the pinned hash.'
+ exit 1
+fi
+
 unzip -tq "$work/PascalABCNETLinux.zip"
 mkdir -p "$work/extracted"
 unzip -q "$work/PascalABCNETLinux.zip" -d "$work/extracted"
-exe=$(find "$work/extracted" -type f -name PascalABCNETLinux.exe -print -quit)
-[[ -n "$exe" ]] || { echo 'PascalABCNETLinux.exe missing from archive'; exit 1; }
-[[ "$exe" == "$work/extracted/PascalABCNETLinux/PascalABCNETLinux.exe" ]] || { echo "Unexpected archive layout"; exit 1; }
-# Preserve both the application directory and sibling resources from the original archive.
+exe="$work/extracted/PascalABCNETLinux/PascalABCNETLinux.exe"
+[[ -f "$exe" ]] || { echo 'Unexpected PascalABC.NET ZIP structure'; exit 1; }
+
+# Preserve application directory and sibling resources as shipped.
 install -d -m 755 /opt/pascalabcnet
 cp -a -- "$work/extracted/." /opt/pascalabcnet/
 chown -R root:root /opt/pascalabcnet
 chmod -R a+rX /opt/pascalabcnet
+
 cat > /usr/share/applications/pascalabcnet.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
